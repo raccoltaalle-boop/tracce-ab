@@ -73,6 +73,12 @@ svg text{fill:var(--mut);font-size:10px}
 .dchips button{border:0;background:var(--chip);color:var(--tx);border-radius:20px;padding:8px 12px;font-size:13.5px;font-weight:600}
 .dchips button.on{background:#4fa3ff;color:#06121f}
 .eta{font-size:22px;font-weight:800;color:var(--tx)}
+.est{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+.est .big2{font-size:20px;font-weight:800;color:var(--ok)}
+.est ul{margin:6px 0 0;padding-left:18px;font-size:12.5px;color:var(--mut)}
+.est li{margin:3px 0}
+.conf{display:inline-block;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:700;margin-left:6px;vertical-align:middle}
+.conf.bassa{background:#f57c1f33;color:#f5a05f}.conf.media{background:#f4c43033;color:#f4c430}.conf.alta{background:#3ecf8e33;color:#3ecf8e}
 .gain{color:var(--ok);font-weight:700}.loss{color:var(--bad);font-weight:700}
 .modal{position:fixed;inset:0;background:#000b;z-index:3000;display:flex;align-items:flex-end}
 .modal .box{background:var(--panel);width:100%;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -4px 20px #000a}
@@ -368,7 +374,8 @@ function predBlock(t){const res=predResult(t);if(!res)return'';const p=res.p;
   const tr=p.delay>=30?` (di cui ${fmtDur(p.delay)} di traffico)`:'';
   if(!res.reached)return `<div class="card pred" style="margin:8px 0 0;padding:8px 10px"><b>🧭 Verso ${esc(p.destName)}</b><br><span class="mut">Il navigatore prevedeva ${fmtDur(p.eta)}${tr}, ma la traccia non arriva a destinazione.</span></div>`;
   const road=res.same==null?'':res.same>=.8?'stessa strada del navigatore':res.same<.5?'strada diversa dal navigatore':'strada in parte diversa dal navigatore';
-  return `<div class="card pred" style="margin:8px 0 0;padding:8px 10px"><b>🧭 Verso ${esc(p.destName)}: ${fmtDiff(res.diff)}</b><br><span class="mut">Tu ${fmtDur(res.act)} · navigatore ${fmtDur(p.eta)}${tr} · ${road}. Linea tratteggiata blu = percorso del navigatore.</span></div>`;
+  const estTxt=p.est?` · stima per te ~${fmtDur(p.est)} (${Math.abs(res.act-p.est)<60?'quasi esatta':res.act<p.est?'sei stato '+fmtDur(p.est-res.act)+' più veloce':'sei stato '+fmtDur(res.act-p.est)+' più lento'})`:'';
+  return `<div class="card pred" style="margin:8px 0 0;padding:8px 10px"><b>🧭 Verso ${esc(p.destName)}: ${fmtDiff(res.diff)}</b><br><span class="mut">Tu ${fmtDur(res.act)} · navigatore ${fmtDur(p.eta)}${tr}${estTxt} · ${road}. Linea tratteggiata blu = percorso del navigatore.</span></div>`;
 }
 // ---- scelta della destinazione PRIMA di partire, con anteprima del tempo previsto
 let preview=null,prevBusy=false;
@@ -385,11 +392,58 @@ function renderDest(){
   $$('#destBox [data-d]').forEach(b=>b.onclick=()=>{ui.dest=b.dataset.d||null;saveUi();renderDest()});
   renderPreview();
 }
+// raggruppa i passaggi per strada seguita (stessa logica della scheda Tratte)
+function clusterRoutes(segs,ab){
+  const thrMean=Math.max(80,ab*.04),thrMax=Math.max(250,ab*.12),routes=[];
+  [...segs].sort((a,b)=>a.t0-b.t0).forEach(s=>{const sig=signature(s.track.points,s.i0,s.i1);let best=null,bd=1e9;
+    routes.forEach(R=>{const d=sigMean(sig,R.sig);if(d<bd&&d<thrMean&&sigMax(sig,R.sig)<thrMax){bd=d;best=R}});
+    if(best)best.segs.push(s);else routes.push({sig,segs:[s]})});
+  routes.forEach(R=>R.med=median(R.segs.map(s=>s.dur)));return routes;
+}
+/* Stima realistica per te: unisce (1) i tuoi tempi passati su questo tragitto con questo mezzo,
+   (2) di quanto di solito sei più veloce/lento del navigatore, (3) la tua velocità media con il mezzo.
+   Ogni fonte pesa in base a quanti dati ha. Le tracce demo non contano. */
+function personalEstimate(o,D,veh,p){
+  const real=TRACKS.filter(t=>!t.demo&&t.vehicle===veh),parts=[];let wsum=0,acc=0,n=0;
+  const r=Math.max(+ui.rad,150),ab=dP(o,D);
+  // 1) storico di questo tragitto
+  let segs=[];if(ab>2.2*r)real.forEach(t=>segs.push(...traversals(t,o,D,r)));
+  if(segs.length){
+    // il passaggio storico inizia all'uscita dal raggio di partenza: aggiungo il tempo per percorrere quel tratto alla stessa velocità
+    segs.forEach(x=>{x.dur=x.len>0?x.dur*(x.len+r)/x.len:x.dur});
+    const m=median(segs.map(x=>x.dur)),nb=bandOf(Date.now()),band=segs.filter(x=>bandOf(x.t0)===nb).map(x=>x.dur);
+    const base=band.length>=2?median(band):m,routes=clusterRoutes(segs,ab);
+    const best=routes.length>1?[...routes].sort((a,b)=>a.med-b.med)[0]:null;
+    parts.push({v:base,txt:`I tuoi viaggi su questo tragitto: tipico ${fmtDur(m)} (${segs.length} ${segs.length===1?'volta':'volte'})${band.length?` · nella fascia ${BANDS[nb][2]}: ${fmtDur(median(band))} (${band.length})`:''}${best?` · la più veloce delle tue ${routes.length} strade: ${fmtDur(best.med)}`:''}`});
+    const w=Math.min(segs.length,10)*2;wsum+=w;acc+=w*base;n+=segs.length}
+  // 2) tu rispetto al navigatore, nei viaggi passati
+  if(p&&p.eta){const rs=real.map(predResult).filter(x=>x&&x.reached&&x.p.eta>0).map(x=>x.act/x.p.eta);
+    if(rs.length){const q=median(rs),v=p.eta*q;
+      parts.push({v,txt:`Di solito rispetto al navigatore sei ${q<=1?Math.round((1-q)*100)+'% più veloce':Math.round((q-1)*100)+'% più lento'} (${rs.length} ${rs.length===1?'viaggio':'viaggi'}) → ${fmtDur(v)}`});
+      const w=Math.min(rs.length,10);wsum+=w;acc+=w*v;n+=rs.length}}
+  // 3) la tua velocità media con questo mezzo, applicata alla lunghezza del percorso
+  if(p&&p.len){const Lm=real.reduce((x,t)=>x+pathLen(t.points),0),Ts=real.reduce((x,t)=>x+t.effDur,0);
+    if(Lm>=1000&&Ts>=120){const kmh=Lm/Ts*3.6,v=p.len/(kmh/3.6);
+      parts.push({v,txt:`La tua velocità media in ${vn(veh).toLowerCase()}: ${Math.round(kmh)} km/h su ${fmtKm(p.len)} km → ${fmtDur(v)}`});
+      wsum+=1;acc+=v}}
+  if(!wsum)return null;
+  return{est:acc/wsum,n,conf:n>=7?'alta':n>=3?'media':'bassa',parts};
+}
+function estBlock(pe,etaNav){
+  if(!pe)return `<div class="est mut">🧑 Ancora nessun tuo viaggio con questo mezzo: la stima personale comparirà dopo le prime registrazioni.</div>`;
+  const d=pe.est-(etaNav||pe.est);
+  return `<div class="est"><div class="mut">🧑 Stima realistica per te <span class="conf ${pe.conf}">affidabilità ${pe.conf}</span></div>
+    <div class="big2">~${fmtDur(pe.est)}${etaNav?` <span class="mut" style="font-size:13px;font-weight:500">(${d<=0?fmtDur(-d)+' meno':fmtDur(d)+' più'} del navigatore)</span>`:''}</div>
+    <ul>${pe.parts.map(x=>`<li>${x.txt}</li>`).join('')}</ul>${pe.n<3?'<div class="mut" style="font-size:12px">Con pochi viaggi la stima è indicativa: diventa più precisa ogni volta che registri.</div>':''}</div>`;
+}
 function renderPreview(){
   const out=$('#prevOut');if(!out)return;predLayer().clearLayers();
   if(!ui.dest){out.innerHTML='<span class="mut">Scegli la destinazione: vedrai subito il tempo previsto con il traffico di adesso.</span>';return}
   if(previewOk()){const p=preview;
-    out.innerHTML=`<div class="eta">${fmtDur(p.eta)}</div><div class="mut">${p.delay>=30?'di cui '+fmtDur(p.delay)+' di traffico · ':''}${fmtKm(p.len)} km · se parti ora arrivi alle ${hh(Date.now()+p.eta*1000)}<br>calcolato alle ${hh(p.t)} · <a href="#" id="prevRef" style="color:#4fa3ff">aggiorna</a></div>`;
+    const pe=personalEstimate(p.origin,p.destPt,p.veh,p);
+    out.innerHTML=`<div class="mut">Navigatore, con il traffico di adesso</div><div class="eta">${fmtDur(p.eta)}</div><div class="mut">${p.delay>=30?'di cui '+fmtDur(p.delay)+' di traffico · ':''}${fmtKm(p.len)} km · arrivo alle ${hh(Date.now()+p.eta*1000)}</div>
+      ${estBlock(pe,p.eta)}${pe?`<div class="mut" style="margin-top:4px">Con la stima per te arrivi alle <b style="color:var(--tx)">${hh(Date.now()+pe.est*1000)}</b></div>`:''}
+      <div class="mut" style="margin-top:6px">calcolato alle ${hh(p.t)} · <a href="#" id="prevRef" style="color:#4fa3ff">aggiorna</a></div>`;
     $('#prevRef').onclick=e=>{e.preventDefault();preview=null;renderPreview()};
     if(tab==='rec'){drawPred(predLayer(),p);L.marker(p.origin,{icon:endIcon('P','p')}).addTo(predLayer());const pl=PLACES.find(x=>x.id===p.dest);if(pl)map.fitBounds(L.latLngBounds([p.origin,[pl.lat,pl.lon],...p.route]),{padding:[40,40]})}
     return}
@@ -406,6 +460,7 @@ function computePreview(){
       if(dP(o,[pl.lat,pl.lon])<=Math.max(+ui.rad,80))throw new Error('sei già a destinazione');
       const r=await ttRoute(o,[pl.lat,pl.lon],veh);
       preview=Object.assign({dest:pl.id,destName:pl.name,destPt:[pl.lat,pl.lon],origin:o,t:Date.now(),veh},r);
+      const pe=personalEstimate(o,[pl.lat,pl.lon],veh,r);if(pe){preview.est=Math.round(pe.est);preview.estConf=pe.conf;preview.estN=pe.n}
     }catch(e){preview={dest,veh,err:String(e.message||e),t:Date.now()}}
     prevBusy=false;if(ui.dest===dest)renderPreview();
   });
@@ -419,6 +474,7 @@ async function requestPred(st){
   pendingDest.busy=true;showPredLive(st,'Calcolo la previsione…');
   try{const r=await ttRoute(o,[pl.lat,pl.lon],st.vehicle);
     PRED[String(st.start)]=Object.assign({dest:pl.id,destName:pl.name,destPt:[pl.lat,pl.lon],origin:o,t:Date.now(),veh:st.vehicle},r);
+    {const pe=personalEstimate(o,[pl.lat,pl.lon],st.vehicle,r);if(pe){const P=PRED[String(st.start)];P.est=Math.round(pe.est);P.estConf=pe.conf;P.estN=pe.n}}
     API.kvSet('pred',PRED);pendingDest=null;API.kvSet('pending',null);
     toast(`🧭 Previsione verso ${pl.name}: ${fmtDur(r.eta)}${r.delay>=30?' (traffico +'+fmtDur(r.delay)+')':''}`,4500);
   }catch(e){pendingDest.busy=false;pendingDest.err=String(e.message||e);pendingDest.tries=(pendingDest.tries||0)+1;if(pendingDest.tries>=3){toast('Previsione non disponibile: '+pendingDest.err,6000)}}
@@ -432,7 +488,8 @@ function showPredLive(st,msg){
       const rb=$('#predRetry');if(rb)rb.onclick=()=>{pendingDest.tries=0;pendingDest.busy=false;requestPred(st)}}
     else box.innerHTML='';return}
   const now=Date.now(),moving=(now-st.start-(st.pausedTotal||0)-(st.paused?now-st.pauseStart:0))/1000,arr=new Date(now+Math.max(0,p.eta-moving)*1000);
-  box.innerHTML=`<div class="card pred" style="margin:0 0 6px"><b>🧭 Verso ${esc(p.destName)} · previsti ${fmtDur(p.eta)}</b><br><span class="mut">${p.delay>=30?'di cui '+fmtDur(p.delay)+' di traffico · ':''}${fmtKm(p.len)} km · arrivo previsto ${hh(arr)}</span></div>`;
+  const arrE=p.est?new Date(now+Math.max(0,p.est-moving)*1000):null;
+  box.innerHTML=`<div class="card pred" style="margin:0 0 6px"><b>🧭 Verso ${esc(p.destName)} · navigatore ${fmtDur(p.eta)}${p.est?` · per te ~${fmtDur(p.est)}`:''}</b><br><span class="mut">${p.delay>=30?'di cui '+fmtDur(p.delay)+' di traffico · ':''}${fmtKm(p.len)} km · arrivo: navigatore ${hh(arr)}${arrE?`, stima per te ${hh(arrE)}`:''}</span></div>`;
   if(tab==='rec'&&!predLayer().getLayers().length)drawPred(predLayer(),p);
 }
 
