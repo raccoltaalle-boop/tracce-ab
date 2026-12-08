@@ -1,1 +1,1 @@
-Manutenzione: changelog e backup di ogni versione (Release su GitHub). Nessuna modifica all'app.
+Manutenzione: changelog completo con le versioni precedenti. Nessuna modifica all'app.

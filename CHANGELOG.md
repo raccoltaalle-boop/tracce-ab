@@ -6,7 +6,7 @@ Ogni versione ha la forma **APK.INTERFACCIA** (esempio `4.11`): è lo stesso num
 - **INTERFACCIA**: il numero della compilazione su GitHub. Cambia a ogni modifica e l'app la scarica da sola all'avvio.
 - **Richiede APK ≥**: versione minima dell'APK necessaria a quell'interfaccia (`app/web-min-apk.txt`).
 
-Ogni versione ha un **tag git** con lo stesso nome (`v4.11`, …). Dalla v4.12 in poi c'è anche una **Release su GitHub** con l'APK e l'interfaccia di quella versione da scaricare.
+Ogni versione è legata a un **commit** (indicato sotto ogni voce) da cui si può ripartire. Dalla v4.12 in poi GitHub crea anche, a ogni compilazione, una **Release** con tag `vAPK.INTERFACCIA`, l'APK e l'interfaccia di quella versione da scaricare. Gli APK delle versioni precedenti alla 4.12 non sono stati conservati, ma si possono ricompilare dal loro commit.
 
 ---
 
@@ -15,7 +15,7 @@ Ogni versione ha un **tag git** con lo stesso nome (`v4.11`, …). Dalla v4.12 i
 **Il modo più semplice:** scrivi a Claude "torna alla versione 4.10" (o quella che vuoi).
 
 **Cosa succede dietro le quinte:**
-1. I file del tag scelto vengono ripristinati sul ramo `main`, con un commit nuovo: la storia non si perde e si può sempre tornare avanti.
+1. I file del commit (o della Release) scelto vengono ripristinati sul ramo `main`, con un commit nuovo: la storia non si perde e si può sempre tornare avanti.
 2. GitHub Actions ricompila. L'interfaccia riceve un numero nuovo, più alto, con il contenuto vecchio, e l'app la scarica da sola come un normale aggiornamento.
 3. **Se la versione scelta ha un APK più vecchio di quello installato:** Android non permette di tornare a un APK con numero più basso. Il codice nativo vecchio viene quindi ricompilato con un numero di APK nuovo (`app/version.txt` +1). I dati restano.
 4. **Tornare a prima della 3.6:** l'APK 3 ha aggiornato il database (colonna delle pause). Le versioni più vecchie lo leggono comunque, ma ignorano le pause. Prima di farlo è prudente esportare un backup dei dati dalla scheda Archivio.
@@ -26,13 +26,17 @@ Ogni versione ha un **tag git** con lo stesso nome (`v4.11`, …). Dalla v4.12 i
 
 ---
 
-## [4.12] — 2026-12-08
+## [4.13] — 2026-12-08
 *APK 4 · richiede APK ≥ 3 · solo manutenzione, l'app non cambia*
-- **Aggiunto:** questo changelog e i tag `v2.3` … `v4.11` sulle versioni precedenti.
+- **Aggiunto:** il commit di ogni versione precedente in questo changelog.
+
+## [4.12] — 2026-12-08
+*APK 4 · richiede APK ≥ 3 · solo manutenzione, l'app non cambia* · commit `3af450e` · Release `v4.12`
+- **Aggiunto:** questo changelog.
 - **Aggiunto:** a ogni compilazione GitHub Actions crea una Release (`vAPK.INTERFACCIA`) con `tracce-ab-vX.Y.apk` e `web-vX.Y.zip`. È il backup progressivo da cui ripartire.
 
 ## [4.11] — 2026-12-08
-*APK 4 · richiede APK ≥ 3 · interfaccia*
+*APK 4 · richiede APK ≥ 3 · interfaccia* · commit `67ac369`
 - **Aggiunto:** "Stima realistica per te" accanto alla previsione del navigatore. Combina tre fonti, pesate per quantità di dati, usando solo tracce reali del mezzo scelto:
   - i tuoi tempi su quel tragitto (con la fascia oraria e la più veloce delle tue strade);
   - di quanto di solito sei più veloce o più lento del navigatore;
@@ -40,45 +44,45 @@ Ogni versione ha un **tag git** con lo stesso nome (`v4.11`, …). Dalla v4.12 i
 - **Aggiunto:** affidabilità bassa/media/alta (da 3 e da 7 viaggi) e orario di arrivo stimato. La stima compare anche durante il viaggio e, all'arrivo, l'app dice quanto era precisa.
 
 ## [4.10] — 2026-12-08
-*APK 4 · richiede APK ≥ 3 · interfaccia*
+*APK 4 · richiede APK ≥ 3 · interfaccia* · commit `03c3ef7`
 - **Cambiato:** la destinazione si sceglie **prima** di partire, nel riquadro "🧭 Dove vai?" della scheda Registra. Mostra subito l'anteprima con il traffico (tempo, km, arrivo, percorso tratteggiato).
 - **Cambiato:** premendo Avvia, l'anteprima (valida 10 minuti) diventa la previsione del viaggio senza un nuovo calcolo.
 - **Rimosso:** la finestra "Dove vai?" che compariva dopo Avvia.
 
 ## [4.9] — 2026-11-22
-*APK 4 · richiede APK ≥ 3 · interfaccia*
+*APK 4 · richiede APK ≥ 3 · interfaccia* · commit `65aae44`
 - **Corretto:** la previsione del navigatore non partiva mai su Android, perché la destinazione veniva associata alla registrazione prima che il servizio GPS fosse avviato.
 
 ## [4.8] — 2026-11-22
-*APK 4 · richiede APK ≥ 3 · **nuovo APK***
+*APK 4 · richiede APK ≥ 3 · **nuovo APK*** · commit `ed8ea29`
 - **Aggiunto:** navigatore TomTom con la chiave personale (Archivio → 🧭 Navigatore, con il pulsante Prova). Prevede il tempo con il traffico verso un luogo salvato: modalità moto per lo scooter, auto o bici.
 - **Aggiunto:** all'arrivo il confronto "guadagnati/persi" rispetto al navigatore, e se hai fatto la stessa strada. Il badge 🧭 compare in Archivio, Tratte (con il totale e le vittorie) e Confronta.
 - **APK:** `Bridge.httpGet`, limitato a `api.tomtom.com`, come alternativa se la WebView blocca la richiesta.
 
 ## [3.7] — 2026-11-21
-*APK 3 · richiede APK ≥ 3 · interfaccia*
+*APK 3 · richiede APK ≥ 3 · interfaccia* · commit `85db926`
 - **Aggiunto:** senso di marcia: marker P (partenza) e A (arrivo), frecce lungo il percorso; nel confronto le frecce hanno il colore della tratta.
 - **Cambiato:** in archivio, orario partenza→arrivo; la data mostra l'anno se non è quello corrente.
 - **Corretto:** il contorno della traccia non unisce più i punti prima e dopo una pausa.
 
 ## [3.6] — 2026-11-21
-*APK 3 · richiede APK ≥ 3 · **nuovo APK***
+*APK 3 · richiede APK ≥ 3 · **nuovo APK*** · commit `e362b95`
 - **Aggiunto:** Pausa/Riprendi la registrazione, dall'app e dalla notifica. In pausa il GPS è spento.
 - **Cambiato:** tempi, velocità e grafici escludono il tempo di pausa e lo spostamento fatto durante la pausa.
 - **APK:** database versione 2 (colonna `pauses` sulle tracce), compresa nel backup.
 
 ## [2.5] — 2026-11-21
-*APK 2 · interfaccia*
+*APK 2 · interfaccia* · commit `4b15e42`
 - **Aggiunto:** nota facoltativa al salvataggio, con i tasti rapidi Traffico, Sosta, Pioggia, Lavori in corso e il testo libero. È visibile e modificabile in Archivio, Tratte e Confronta, e compare nel backup e nel GPX.
 
 ## [2.4] — 2026-11-20
-*APK 2 · interfaccia*
+*APK 2 · interfaccia* · commit `8627e43`
 - **Aggiunto:** velocità media ogni 100 m, con il grafico a barre nel dettaglio e il grafico di confronto.
 - **Aggiunto:** traccia colorata per velocità, dal rosso (lenta) al verde (veloce), con soglie per mezzo e legenda.
 - **Cambiato:** statistiche della scheda Registra con etichette chiare: in registrazione oppure ultima traccia.
 
 ## [2.3] — 2026-11-20
-*APK 2 · primo rilascio firmato su GitHub*
+*APK 2 · primo rilascio firmato su GitHub* · commit `2a1c579`
 - App Android con registrazione GPS anche a schermo spento (servizio in primo piano).
 - Luoghi personali; tratte A→B con statistiche, strade alternative e fasce orarie; confronto di 2–6 tratte; archivio con GPX, backup e importazione.
 - Aggiornamento automatico all'avvio: interfaccia scaricata e verificata con SHA-256, APK con un tocco.
