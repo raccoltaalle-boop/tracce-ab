@@ -1,1 +1,1 @@
-Stima realistica per te: oltre al tempo del navigatore, vedi quanto impieghi davvero tu, in base ai tuoi viaggi con quel mezzo.
+Manutenzione: changelog e backup di ogni versione (Release su GitHub). Nessuna modifica all'app.

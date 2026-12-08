@@ -84,6 +84,18 @@ jobs:
           git -c user.name="tracce-bot" -c user.email="tracce-bot@users.noreply.github.com" commit -qm "Build ${{ github.run_number }}"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" dist
 
+      # Backup progressivo: ogni compilazione diventa una Release con APK e interfaccia
+      - name: Release (backup della versione)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          V="v$(cat app/version.txt).${{ github.run_number }}"
+          cp dist/tracce-ab.apk "tracce-ab-$V.apk"
+          (cd dist && zip -qr "../web-$V.zip" web version.json)
+          { cat NOVITA.txt 2>/dev/null; echo; echo "Dettagli: [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md) · commit ${GITHUB_SHA::7}"; } > notes.md
+          gh release create "$V" "tracce-ab-$V.apk" "web-$V.zip" --repo "${{ github.repository }}" --target "$GITHUB_SHA" --title "Tracce A→B $V" --notes-file notes.md
+
       - uses: actions/upload-artifact@v4
         with:
           name: tracce-ab-${{ github.run_number }}
