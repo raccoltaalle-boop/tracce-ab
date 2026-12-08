@@ -69,6 +69,10 @@ svg text{fill:var(--mut);font-size:10px}
 .dests{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;max-height:45vh;overflow:auto}
 .dests button{border:2px solid var(--line);background:var(--bg);color:var(--tx);border-radius:12px;padding:12px 6px;font-size:14px;font-weight:600}
 .pred{border-left:4px solid #4fa3ff}
+.dchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.dchips button{border:0;background:var(--chip);color:var(--tx);border-radius:20px;padding:8px 12px;font-size:13.5px;font-weight:600}
+.dchips button.on{background:#4fa3ff;color:#06121f}
+.eta{font-size:22px;font-weight:800;color:var(--tx)}
 .gain{color:var(--ok);font-weight:700}.loss{color:var(--bad);font-weight:700}
 .modal{position:fixed;inset:0;background:#000b;z-index:3000;display:flex;align-items:flex-end}
 .modal .box{background:var(--panel);width:100%;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -4px 20px #000a}
@@ -106,6 +110,7 @@ svg text{fill:var(--mut);font-size:10px}
         <button data-v="bici"><i>🚲</i>Bici</button>
         <button data-v="auto"><i>🚗</i>Auto</button>
       </div>
+      <div id="destBox"></div>
       <button class="btn big" id="pauseBtn" style="display:none;margin-bottom:8px">⏸ Pausa</button>
       <button class="btn pri big" id="recBtn">▶ Avvia registrazione</button>
       <div id="predLive"></div>
@@ -171,11 +176,6 @@ svg text{fill:var(--mut);font-size:10px}
   </div>
 </div>
 <div id="toast"></div>
-<div class="modal" id="destModal" style="display:none"><div class="box">
-  <h3>🧭 Dove vai?</h3><div class="mut">Il navigatore TomTom calcola adesso il tempo previsto con il traffico; all'arrivo vedi quanto hai guadagnato o perso.</div>
-  <div class="dests" id="destList"></div>
-  <div class="row" style="margin-top:12px"><button class="btn" id="destNo" style="flex:1">Solo registra</button><button class="btn" id="destCancel">Annulla</button></div>
-</div></div>
 <div class="modal" id="noteModal" style="display:none"><div class="box">
   <h3 id="nmTitle">Nota</h3><div class="mut" id="nmSub"></div>
   <div class="tagchips" id="nmTags"></div>
@@ -370,12 +370,45 @@ function predBlock(t){const res=predResult(t);if(!res)return'';const p=res.p;
   const road=res.same==null?'':res.same>=.8?'stessa strada del navigatore':res.same<.5?'strada diversa dal navigatore':'strada in parte diversa dal navigatore';
   return `<div class="card pred" style="margin:8px 0 0;padding:8px 10px"><b>🧭 Verso ${esc(p.destName)}: ${fmtDiff(res.diff)}</b><br><span class="mut">Tu ${fmtDur(res.act)} · navigatore ${fmtDur(p.eta)}${tr} · ${road}. Linea tratteggiata blu = percorso del navigatore.</span></div>`;
 }
-function askDest(go){
-  $('#destList').innerHTML=PLACES.map(p=>`<button data-d="${p.id}">📍 ${esc(p.name)}</button>`).join('');
-  $$('#destList button').forEach(b=>b.onclick=()=>{$('#destModal').style.display='none';go(b.dataset.d)});
-  $('#destNo').onclick=()=>{$('#destModal').style.display='none';go(null)};
-  $('#destCancel').onclick=()=>{$('#destModal').style.display='none'};
-  $('#destModal').style.display='flex';
+// ---- scelta della destinazione PRIMA di partire, con anteprima del tempo previsto
+let preview=null,prevBusy=false;
+const PREVIEW_TTL=10*60*1000;   // un'anteprima vale 10 minuti
+const previewOk=()=>preview&&preview.dest===ui.dest&&preview.veh===ui.veh&&Date.now()-preview.t<PREVIEW_TTL;
+function renderDest(){
+  const box=$('#destBox');let st;try{st=API.state()}catch(e){st={}}
+  if(st.rec||!PLACES.length){box.innerHTML='';return}
+  if(!API.kvGet('ttkey','')){box.innerHTML=`<p class="mut" style="margin:0 0 10px">🧭 Per vedere il tempo previsto prima di partire, inserisci la chiave TomTom in Archivio → Navigatore.</p>`;return}
+  if(ui.dest&&!PLACES.some(p=>p.id===ui.dest))ui.dest=null;
+  box.innerHTML=`<div class="card pred" style="margin:0 0 10px"><b>🧭 Dove vai?</b>
+    <div class="dchips"><button data-d="" class="${ui.dest?'':'on'}">Nessuna</button>${PLACES.map(p=>`<button data-d="${p.id}" class="${ui.dest===p.id?'on':''}">📍 ${esc(p.name)}</button>`).join('')}</div>
+    <div id="prevOut" style="margin-top:10px"></div></div>`;
+  $$('#destBox [data-d]').forEach(b=>b.onclick=()=>{ui.dest=b.dataset.d||null;saveUi();renderDest()});
+  renderPreview();
+}
+function renderPreview(){
+  const out=$('#prevOut');if(!out)return;predLayer().clearLayers();
+  if(!ui.dest){out.innerHTML='<span class="mut">Scegli la destinazione: vedrai subito il tempo previsto con il traffico di adesso.</span>';return}
+  if(previewOk()){const p=preview;
+    out.innerHTML=`<div class="eta">${fmtDur(p.eta)}</div><div class="mut">${p.delay>=30?'di cui '+fmtDur(p.delay)+' di traffico · ':''}${fmtKm(p.len)} km · se parti ora arrivi alle ${hh(Date.now()+p.eta*1000)}<br>calcolato alle ${hh(p.t)} · <a href="#" id="prevRef" style="color:#4fa3ff">aggiorna</a></div>`;
+    $('#prevRef').onclick=e=>{e.preventDefault();preview=null;renderPreview()};
+    if(tab==='rec'){drawPred(predLayer(),p);L.marker(p.origin,{icon:endIcon('P','p')}).addTo(predLayer());const pl=PLACES.find(x=>x.id===p.dest);if(pl)map.fitBounds(L.latLngBounds([p.origin,[pl.lat,pl.lon],...p.route]),{padding:[40,40]})}
+    return}
+  if(preview&&preview.err&&preview.dest===ui.dest&&preview.veh===ui.veh){out.innerHTML=`<span class="loss">Previsione non disponibile:</span> <span class="mut">${esc(preview.err)}</span> <button class="btn sm" id="prevRetry">Riprova</button>`;$('#prevRetry').onclick=()=>{preview=null;renderPreview()};return}
+  out.innerHTML='<span class="mut">Calcolo il tempo previsto…</span>';computePreview();
+}
+function computePreview(){
+  if(prevBusy)return;prevBusy=true;const dest=ui.dest,veh=ui.veh;
+  API.here(async o=>{
+    const pl=PLACES.find(x=>x.id===dest);
+    try{
+      if(!o)throw new Error('posizione non ancora disponibile: attendi il GPS o tocca ◎ sulla mappa');
+      if(!pl)throw new Error('luogo non trovato');
+      if(dP(o,[pl.lat,pl.lon])<=Math.max(+ui.rad,80))throw new Error('sei già a destinazione');
+      const r=await ttRoute(o,[pl.lat,pl.lon],veh);
+      preview=Object.assign({dest:pl.id,destName:pl.name,destPt:[pl.lat,pl.lon],origin:o,t:Date.now(),veh},r);
+    }catch(e){preview={dest,veh,err:String(e.message||e),t:Date.now()}}
+    prevBusy=false;if(ui.dest===dest)renderPreview();
+  });
 }
 async function requestPred(st){
   if(!pendingDest||pendingDest.busy)return;
@@ -479,6 +512,7 @@ function setTab(t){tab=t;$$('.tabs button[data-t]').forEach(b=>b.classList.toggl
   if(t==='cmp'){L_cmp.addTo(map);renderCmp()}
   if(t==='arc'){L_arc.addTo(map);renderArc()}
   if(t==='luo')renderPlaces();
+  if(t==='rec')renderDest();else if(!live.wasRec)predLayer().clearLayers();
   drawPlaces();disarm();
 }
 $$('.tabs button[data-t]').forEach(b=>b.onclick=()=>{setSheet('');setTab(b.dataset.t)});
@@ -524,7 +558,7 @@ function drawPlaces(){
 
 /* ================= REGISTRA ================= */
 let live={id:-1,n:0,pts:[],line:null,wasRec:false};
-function setRecVeh(v){ui.veh=v;saveUi();$$('#recVeh button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))}
+function setRecVeh(v){const ch=ui.veh!==v;ui.veh=v;saveUi();$$('#recVeh button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(ch&&!live.wasRec&&$('#destBox'))renderDest()}
 $$('#recVeh button').forEach(b=>b.onclick=()=>{if(live.wasRec){toast('Ferma prima la registrazione');return}setRecVeh(b.dataset.v)});
 $('#recBtn').onclick=()=>{
   const st=API.state();
@@ -533,10 +567,11 @@ $('#recBtn').onclick=()=>{
     const r=API.start(ui.veh);
     if(r==='noperm'){toast('Concedi il permesso di posizione (“Mentre usi l\'app” e posizione precisa), poi premi di nuovo Avvia',6000);return}
     if(r!=='ok'){toast('Impossibile avviare: '+r,5000);return}
-    if(dest){pendingDest={start:null,created:Date.now(),dest,veh:ui.veh};API.kvSet('pending',pendingDest)}else{pendingDest=null;API.kvSet('pending',null)}
+    if(dest){pendingDest={start:null,created:Date.now(),dest,veh:ui.veh,preview:previewOk()?preview:null};API.kvSet('pending',pendingDest)}else{pendingDest=null;API.kvSet('pending',null)}
+    $('#destBox').innerHTML='';
     toast(`Registrazione ${vn(ui.veh)} avviata`);setTimeout(poll,800);
   };
-  if(PLACES.length&&API.kvGet('ttkey',''))askDest(go);else go(null);
+  go(API.kvGet('ttkey','')&&ui.dest?ui.dest:null);
 };
 $('#battBtn').onclick=()=>API.battery();
 $('#pauseBtn').onclick=()=>{const st=API.state();if(!st.rec)return;if(st.paused){API.resume();toast('Registrazione ripresa')}else{API.pause();toast('In pausa: tempi e velocità non contano il tempo di pausa',3500)}setTimeout(poll,500)};
@@ -562,7 +597,9 @@ function poll(){
       if(!meMarker)meMarker=L.circleMarker(lp,{radius:7,color:'#fff',weight:2,fillColor:'#4fa3ff',fillOpacity:1}).addTo(map);else meMarker.setLatLng(lp);
       if(tab==='rec'&&!map.getBounds().pad(-.25).contains(lp))map.panTo(lp)}
     prepTrack({points:live.pts,pauses:st.pauses||[]});
-    if(pendingDest&&pendingDest.start==null&&st.start&&st.start>=pendingDest.created-15000){pendingDest.start=st.start;API.kvSet('pending',{start:st.start,created:pendingDest.created,dest:pendingDest.dest,veh:pendingDest.veh})}
+    if(pendingDest&&pendingDest.start==null&&st.start&&st.start>=pendingDest.created-15000){pendingDest.start=st.start;
+      if(pendingDest.preview&&Date.now()-pendingDest.preview.t<PREVIEW_TTL){PRED[String(st.start)]=Object.assign({},pendingDest.preview);API.kvSet('pred',PRED);pendingDest=null;API.kvSet('pending',null)}
+      else API.kvSet('pending',{start:st.start,created:pendingDest.created,dest:pendingDest.dest,veh:pendingDest.veh})}
     if(pendingDest&&pendingDest.start===st.start&&!PRED[String(st.start)]&&!(pendingDest.tries>=3))requestPred(st);
     showPredLive(st);
     const pts=live.pts,len=pathLen(pts),now=Date.now(),pzNow=st.paused?now-st.pauseStart:0;
@@ -576,7 +613,7 @@ function poll(){
     $('#sV').textContent=sp.length?Math.round(sp[sp.length-1].v):'–';
     $('#recBtn').innerHTML='<span class="rec-dot"></span>■ Ferma e salva';$('#recBtn').className='btn red big';
   }else{
-    if(live.wasRec){live.wasRec=false;L_live.clearLayers();showPredLive(null);reloadTracks();const t=TRACKS[0];
+    if(live.wasRec){live.wasRec=false;L_live.clearLayers();showPredLive(null);ui.dest=null;preview=null;saveUi();renderDest();reloadTracks();const t=TRACKS[0];
       if(t&&t.id===st.lastFinished){ui.prompted=t.start;saveUi();openNote(t,'Traccia salvata ✓ — vuoi aggiungere una nota?')}
       const pr=t&&predResult(t);if(pr&&pr.reached)setTimeout(()=>toast(`🧭 ${pr.p.destName}: ${pr.diff<=0?fmtDur(-pr.diff)+' guadagnati':fmtDur(pr.diff)+' persi'} rispetto al navigatore`,6000),400);
       if(tab==='arc')renderArc();if(tab==='tra')renderTratte()}
@@ -822,7 +859,7 @@ function showVersion(){
 }
 function ttShow(){const k=API.kvGet('ttkey','');$('#ttKey').value=k?k.slice(0,4)+'••••••••'+k.slice(-3):'';$('#ttKey').dataset.masked=k?'1':'';$('#ttState').textContent=k?'Chiave salvata ✓':'Nessuna chiave: la previsione è disattivata'}
 $('#ttKey').onfocus=()=>{if($('#ttKey').dataset.masked){$('#ttKey').value='';$('#ttKey').dataset.masked=''}};
-$('#ttSave').onclick=()=>{const v=$('#ttKey').value.trim();if($('#ttKey').dataset.masked)return toast('Chiave già salvata');API.kvSet('ttkey',v);ttShow();toast(v?'Chiave TomTom salvata':'Chiave rimossa')};
+$('#ttSave').onclick=()=>{const v=$('#ttKey').value.trim();if($('#ttKey').dataset.masked)return toast('Chiave già salvata');API.kvSet('ttkey',v);ttShow();preview=null;toast(v?'Chiave TomTom salvata':'Chiave rimossa')};
 $('#ttTest').onclick=async()=>{const a=PLACES[0],b=PLACES[1];const o=a?[a.lat,a.lon]:[44.0594,12.5683],d=b?[b.lat,b.lon]:[44.0678,12.5695];
   $('#ttState').textContent='Provo…';try{const r=await ttRoute(o,d,ui.veh);$('#ttState').innerHTML=`<span class="gain">Funziona ✓</span> ${a&&b?esc(a.name)+'→'+esc(b.name)+': ':''}${fmtDur(r.eta)} (${r.mode})`}catch(e){$('#ttState').innerHTML=`<span class="loss">Errore:</span> ${esc(String(e.message||e)).slice(0,120)}`}};
 $('#updBtn').onclick=()=>{toast('Controllo aggiornamenti…');Android.checkUpdate()};
@@ -832,7 +869,7 @@ $('#updBtn').onclick=()=>{toast('Controllo aggiornamenti…');Android.checkUpdat
   reloadTracks();setRecVeh(ui.veh||'scooter');fillSelects();
   $('#rad').value=ui.rad||'120';$('#sort').value=ui.sort||'recent';
   $$('#vehF button').forEach(b=>b.classList.toggle('on',b.dataset.v===(ui.vf||'all')));
-  drawPlaces();poll();showVersion();ttShow();
+  drawPlaces();poll();showVersion();ttShow();renderDest();
   const lt=TRACKS.find(t=>!t.demo);
   if(lt&&!noteOf(lt)&&ui.prompted!==lt.start&&Date.now()-lt.end<3*3600e3&&!API.state().rec){ui.prompted=lt.start;saveUi();setTimeout(()=>openNote(lt,'Traccia salvata ✓ — vuoi aggiungere una nota?'),700)}
   if(!PLACES.length)setTimeout(()=>toast('Inizia aggiungendo i tuoi luoghi nella scheda 📍 Luoghi',4000),800);

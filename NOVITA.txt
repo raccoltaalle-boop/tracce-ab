@@ -1,1 +1,1 @@
-Corretta la previsione del navigatore: ora parte anche quando il GPS impiega qualche secondo ad avviarsi.
+Prima scegli dove vai e vedi subito il tempo previsto con il traffico, poi premi Avvia.
