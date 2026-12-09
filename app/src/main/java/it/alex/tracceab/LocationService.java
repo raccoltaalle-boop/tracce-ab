@@ -31,6 +31,7 @@ public class LocationService extends Service implements LocationListener {
     public static final String ACTION_PAUSE = "it.alex.tracceab.PAUSE";
     public static final String ACTION_RESUME = "it.alex.tracceab.RESUME";
     public static final String EXTRA_VEHICLE = "vehicle";
+    public static final String EXTRA_DEST_LAT = "destLat", EXTRA_DEST_LON = "destLon", EXTRA_DEST_R = "destR", EXTRA_DEST_NAME = "destName";
     private static final String CHANNEL = "rec";
     private static final int NOTIF_ID = 1;
 
@@ -43,6 +44,13 @@ public class LocationService extends Service implements LocationListener {
     public static volatile long lastFinished = -1;
     public static volatile double[] lastFix = null;
     public static volatile boolean paused = false;
+    // arresto automatico all'arrivo nella destinazione scelta alla partenza
+    public static volatile double[] dest = null;
+    public static volatile String destName = "";
+    public static volatile float destRadius = 0;
+    public static volatile long lastAutoStop = -1;
+    private boolean destArmed = false;   // si arma solo dopo essersi allontanati dalla destinazione
+    private long insideSince = 0, slowSince = 0;
     public static volatile long pauseStart = 0;
     public static volatile long pausedTotal = 0;
     private static final java.util.List<long[]> pauses = new java.util.ArrayList<>();
@@ -86,6 +94,13 @@ public class LocationService extends Service implements LocationListener {
         vehicle = intent.getStringExtra(EXTRA_VEHICLE);
         if (vehicle == null) vehicle = "auto";
         startTime = System.currentTimeMillis();
+        if (intent.hasExtra(EXTRA_DEST_LAT)) {
+            dest = new double[]{intent.getDoubleExtra(EXTRA_DEST_LAT, 0), intent.getDoubleExtra(EXTRA_DEST_LON, 0)};
+            destRadius = Math.max(50f, intent.getFloatExtra(EXTRA_DEST_R, 120f));
+            destName = intent.getStringExtra(EXTRA_DEST_NAME);
+            if (destName == null) destName = "destinazione";
+        } else { dest = null; destName = ""; destRadius = 0; }
+        destArmed = false; insideSince = 0; slowSince = 0;
         count = 0;
         distance = 0;
         last = null;
@@ -125,11 +140,18 @@ public class LocationService extends Service implements LocationListener {
         if (trackId < 0 || paused) return;
         if (loc.hasAccuracy() && loc.getAccuracy() > 40) return;          // fix impreciso
         long t = loc.getTime() > 0 ? loc.getTime() : System.currentTimeMillis();
+        storePoint(loc, t, false);
+        if (trackId >= 0 && dest != null) checkArrival(loc, t);
+    }
+
+    /** Salva il punto applicando i filtri (force = salva comunque, salvo salti impossibili). */
+    private void storePoint(Location loc, long t, boolean force) {
         if (last != null) {
             float d = loc.distanceTo(last);
             long dt = t - last.getTime();
-            if (d < 5 && dt < 15000) return;                                   // fermo: non accumulo punti
+            if (!force && d < 5 && dt < 15000) return;                        // fermo: non accumulo punti
             if (dt > 0 && d / (dt / 1000f) > 70) return;                       // salto impossibile (>250 km/h)
+            if (dt <= 0) return;
             distance += d;
         }
         Db.get(this).addPoint(trackId, loc.getLatitude(), loc.getLongitude(), t, lastAcc < 0 ? 0 : lastAcc);
@@ -137,6 +159,54 @@ public class LocationService extends Service implements LocationListener {
         last.setTime(t);
         count++;
         if (count == 1) updateNotification();
+    }
+
+    /** Arrivo nella destinazione: dentro la zona da almeno 20 s, oppure fermo lì da 5 s. */
+    private void checkArrival(Location loc, long t) {
+        float[] r = new float[1];
+        Location.distanceBetween(loc.getLatitude(), loc.getLongitude(), dest[0], dest[1], r);
+        if (!destArmed) {
+            if (r[0] > destRadius + 50) destArmed = true;
+            return;
+        }
+        if (r[0] > destRadius) { insideSince = 0; slowSince = 0; return; }
+        if (insideSince == 0) insideSince = t;
+        boolean slow = loc.hasSpeed() && loc.getSpeed() < 1.0f;
+        if (slow) { if (slowSince == 0) slowSince = t; } else slowSince = 0;
+        if (t - insideSince >= 20000 || (slowSince > 0 && t - slowSince >= 5000)) {
+            // l'ultimo punto salvato deve essere dentro la destinazione
+            if (last == null || last.distanceTo(loc) > 1) storePoint(loc, t, true);
+            autoStop();
+        }
+    }
+
+    private void autoStop() {
+        long id = trackId;
+        String name = destName;
+        long sec = (System.currentTimeMillis() - startTime - pausedTotal) / 1000;
+        double km = distance / 1000.0;
+        stopRecording();
+        if (lastFinished == id) {
+            lastAutoStop = id;
+            notifyArrival(name, sec, km);
+        }
+    }
+
+    private void notifyArrival(String name, long sec, double km) {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        NotificationChannel ch = new NotificationChannel("arrivi", "Arrivi", NotificationManager.IMPORTANCE_DEFAULT);
+        nm.createNotificationChannel(ch);
+        Intent open = new Intent(this, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(this, 3, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification n = new Notification.Builder(this, "arrivi")
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle("🏁 Arrivato a " + name + " · traccia salvata")
+                .setContentText(String.format(Locale.ITALY, "%d:%02d · %.2f km · tocca per vedere o aggiungere una nota", sec / 60, sec % 60, km))
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build();
+        nm.notify(2, n);
     }
 
     /** Pausa: smette di ascoltare il GPS e annota l'inizio della pausa. */
@@ -243,6 +313,7 @@ public class LocationService extends Service implements LocationListener {
         String txt = String.format(Locale.ITALY, "%d:%02d · %.2f km · %d punti GPS",
                 sec / 60, sec % 60, distance / 1000.0, count);
         if (paused) txt = "In pausa · " + txt + " · tocca Riprendi per continuare";
+        else if (dest != null) txt = txt + " · si ferma da sola all'arrivo a " + destName;
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.notify(NOTIF_ID, buildNotification(txt));
     }

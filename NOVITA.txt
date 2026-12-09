@@ -1,1 +1,1 @@
-Manutenzione: changelog completo con le versioni precedenti. Nessuna modifica all'app.
+Arresto automatico: scegli dove vai prima di partire e all'arrivo la traccia si ferma e si salva da sola.

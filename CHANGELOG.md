@@ -26,6 +26,14 @@ Ogni versione è legata a un **commit** (indicato sotto ogni voce) da cui si pu�
 
 ---
 
+## [5.14] — 2026-12-09
+*APK 5 · richiede APK ≥ 3 · **nuovo APK***
+- **Aggiunto:** arresto automatico all'arrivo. Se alla partenza scegli la destinazione in "🧭 Dove vai?", la registrazione si ferma e si salva da sola quando arrivi lì. Si arma solo dopo che ti sei allontanato dalla destinazione, quindi funziona anche nei giri ad anello. Scatta se resti nella zona almeno 20 secondi, o se sei fermo da 5 secondi.
+- **Aggiunto:** notifica "🏁 Arrivato a … · traccia salvata" con durata e km. Alla riapertura dell'app compare la richiesta di una nota.
+- **Aggiunto:** opzione "Ferma e salva da sola all'arrivo", attiva di default e disattivabile ogni volta.
+- **Cambiato:** "Dove vai?" compare anche senza la chiave TomTom (serve per l'arresto automatico); la previsione del traffico resta solo con la chiave.
+- **Nota:** con un APK 4 l'interfaccia funziona, ma senza arresto automatico finché non aggiorni.
+
 ## [4.13] — 2026-12-08
 *APK 4 · richiede APK ≥ 3 · solo manutenzione, l'app non cambia*
 - **Aggiunto:** il commit di ogni versione precedente in questo changelog.

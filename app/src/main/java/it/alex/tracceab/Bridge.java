@@ -42,6 +42,9 @@ public class Bridge {
             o.put("pausedTotal", LocationService.pausedTotal);
             o.put("pauses", new org.json.JSONArray(LocationService.pausesJson()));
             o.put("canPause", true);
+            o.put("autoDest", LocationService.trackId >= 0 && LocationService.dest != null ? LocationService.destName : "");
+            o.put("lastAutoStop", LocationService.lastAutoStop);
+            o.put("canAutoStop", true);
             return o.toString();
         } catch (Exception e) {
             return "{\"rec\":false,\"track\":-1}";
@@ -58,6 +61,28 @@ public class Bridge {
         try {
             Intent i = new Intent(act, LocationService.class);
             i.putExtra(LocationService.EXTRA_VEHICLE, vehicle);
+            act.startForegroundService(i);
+            return "ok";
+        } catch (Exception e) {
+            return e.getClass().getSimpleName() + ": " + e.getMessage();
+        }
+    }
+
+    /** Avvia la registrazione con arresto automatico all'arrivo nella destinazione. */
+    @JavascriptInterface
+    public String startRecTo(String vehicle, double lat, double lon, float radius, String name) {
+        if (act.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            act.runOnUiThread(act::askPermissions);
+            return "noperm";
+        }
+        if (LocationService.trackId >= 0) return "ok";
+        try {
+            Intent i = new Intent(act, LocationService.class);
+            i.putExtra(LocationService.EXTRA_VEHICLE, vehicle);
+            i.putExtra(LocationService.EXTRA_DEST_LAT, lat);
+            i.putExtra(LocationService.EXTRA_DEST_LON, lon);
+            i.putExtra(LocationService.EXTRA_DEST_R, radius);
+            i.putExtra(LocationService.EXTRA_DEST_NAME, name);
             act.startForegroundService(i);
             return "ok";
         } catch (Exception e) {
