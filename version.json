@@ -1,0 +1,13 @@
+{
+ "web": 16,
+ "minApk": 3,
+ "apk": 6,
+ "apkSha256": "aa180eab1f1430766a79989783080d861f1c2c394453562959496ad8de3c73e4",
+ "files": {
+  "index.html": "c2a3e4c6088a7bfda4cfa8cc1007b00ebf402cfc7f19b586f0aabb121c0728aa",
+  "leaflet.css": "a7837102824184820dfa198d1ebcd109ff6d0ff9a2672a074b9a1b4d147d04c6",
+  "leaflet.js": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a"
+ },
+ "notes": "Aggiornamento dell'app direttamente dal telefono: tocca Installa nel riquadro Nuova versione.",
+ "commit": "e72f8c1"
+}
