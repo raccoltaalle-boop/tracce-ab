@@ -122,8 +122,44 @@ public class Updater {
                 .setTitle("Nuova versione dell'app (v" + apk + ")")
                 .setMessage((notes.isEmpty() ? "" : notes + "\n\n") + "Installo l'aggiornamento? I tuoi dati restano.")
                 .setPositiveButton("Aggiorna", (d, w) -> installApk(sha))
+                .setNeutralButton("Dal browser", (d, w) -> browserDownload())
                 .setNegativeButton("Più tardi", null)
                 .show();
+    }
+
+    /** Alternativa sicura: scarica l'APK con il browser e lo installa con l'installatore di Android. */
+    void browserDownload() {
+        try {
+            act.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(base() + "tracce-ab.apk")));
+            act.jsToast("Al termine del download apri il file tracce-ab.apk e conferma l'aggiornamento", 8000);
+        } catch (Exception e) {
+            act.jsToast("Impossibile aprire il browser: " + e.getMessage(), 6000);
+        }
+    }
+
+    /** Spiega perché l'installazione non è riuscita e propone il download dal browser. */
+    void showFail(String msg) {
+        if (act.isFinishing()) return;
+        new AlertDialog.Builder(act)
+                .setTitle("Aggiornamento non installato")
+                .setMessage(msg + "\n\nPuoi scaricarlo con il browser e installarlo da lì: i tuoi dati restano.")
+                .setPositiveButton("Scarica dal browser", (d, w) -> browserDownload())
+                .setNegativeButton("Chiudi", null)
+                .show();
+    }
+
+    /** Traduce l'esito dell'installatore di Android in un messaggio comprensibile. */
+    static String describe(int status, String msg) {
+        String m = msg == null ? "" : " (" + msg + ")";
+        switch (status) {
+            case PackageInstaller.STATUS_FAILURE_ABORTED: return "Installazione annullata" + m;
+            case PackageInstaller.STATUS_FAILURE_BLOCKED: return "Installazione bloccata dal telefono (Play Protect o impostazioni di sicurezza)" + m;
+            case PackageInstaller.STATUS_FAILURE_CONFLICT: return "Conflitto con l'app installata" + m;
+            case PackageInstaller.STATUS_FAILURE_INCOMPATIBLE: return "Versione non compatibile o firmata con un'altra chiave" + m;
+            case PackageInstaller.STATUS_FAILURE_INVALID: return "File di aggiornamento non valido" + m;
+            case PackageInstaller.STATUS_FAILURE_STORAGE: return "Spazio insufficiente sul telefono" + m;
+            default: return "Errore " + status + m;
+        }
     }
 
     void installApk(String sha) {
@@ -162,7 +198,8 @@ public class Updater {
                     s.commit(cb.getIntentSender());
                 }
             } catch (Exception e) {
-                act.jsToast("Aggiornamento non riuscito: " + e.getMessage(), 6000);
+                final String m = "Scaricamento o avvio dell'installazione non riuscito: " + e.getMessage();
+                act.runOnUiThread(() -> showFail(m));
             }
         }).start();
     }

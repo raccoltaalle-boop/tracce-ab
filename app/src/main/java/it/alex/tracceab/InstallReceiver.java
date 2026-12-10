@@ -21,8 +21,10 @@ public class InstallReceiver extends BroadcastReceiver {
                 ctx.startActivity(confirm);
             }
         } else if (status != PackageInstaller.STATUS_SUCCESS) {
-            String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-            Toast.makeText(ctx, "Aggiornamento non installato" + (msg != null ? ": " + msg : ""), Toast.LENGTH_LONG).show();
+            String msg = Updater.describe(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+            MainActivity a = MainActivity.current;
+            if (a != null && a.updater != null && !a.isFinishing()) a.runOnUiThread(() -> a.updater.showFail(msg));
+            else Toast.makeText(ctx, "Aggiornamento non installato: " + msg, Toast.LENGTH_LONG).show();
         }
     }
 

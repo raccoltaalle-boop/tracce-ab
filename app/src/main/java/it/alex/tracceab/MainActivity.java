@@ -34,6 +34,7 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE = 42;
     private static final int REQ_PERM = 7;
 
+    static volatile MainActivity current;
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
     Updater updater;
@@ -42,6 +43,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        current = this;
         getWindow().setStatusBarColor(Color.parseColor("#14181F"));
         getWindow().setNavigationBarColor(Color.parseColor("#1C222C"));
 
@@ -213,5 +215,11 @@ public class MainActivity extends Activity {
             return new WebResourceResponse("image/png", null, 404, "Not found", null,
                     new ByteArrayInputStream(new byte[0]));
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (current == this) current = null;
+        super.onDestroy();
     }
 }

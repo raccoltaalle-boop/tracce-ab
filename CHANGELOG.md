@@ -26,6 +26,11 @@ Ogni versione è legata a un **commit** (indicato sotto ogni voce) da cui si pu�
 
 ---
 
+## [6.15] — 2026-12-10
+*APK 6 · richiede APK ≥ 3 · **nuovo APK***
+- **Corretto/robustezza:** se l'aggiornamento automatico dell'APK non va a buon fine, ora compare una finestra con il motivo (bloccato da Play Protect, firma diversa, spazio, download non riuscito…) invece di un messaggio che scompare.
+- **Aggiunto:** il pulsante "Dal browser" nella finestra di aggiornamento, e "Scarica dal browser" in caso di errore: scarica l'APK e lo installa con l'installatore di Android. I dati restano.
+
 ## [5.14] — 2026-12-09
 *APK 5 · richiede APK ≥ 3 · **nuovo APK***
 - **Aggiunto:** arresto automatico all'arrivo. Se alla partenza scegli la destinazione in "🧭 Dove vai?", la registrazione si ferma e si salva da sola quando arrivi lì. Si arma solo dopo che ti sei allontanato dalla destinazione, quindi funziona anche nei giri ad anello. Scatta se resti nella zona almeno 20 secondi, o se sei fermo da 5 secondi.
