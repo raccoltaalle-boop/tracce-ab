@@ -116,6 +116,7 @@ svg text{fill:var(--mut);font-size:10px}
         <button data-v="bici"><i>🚲</i>Bici</button>
         <button data-v="auto"><i>🚗</i>Auto</button>
       </div>
+      <div id="apkBanner"></div>
       <div id="destBox"></div>
       <button class="btn big" id="pauseBtn" style="display:none;margin-bottom:8px">⏸ Pausa</button>
       <button class="btn pri big" id="recBtn">▶ Avvia registrazione</button>
@@ -170,6 +171,7 @@ svg text{fill:var(--mut);font-size:10px}
         <button class="btn sm" id="delDemo">Elimina demo</button>
         <button class="btn sm red" id="wipe">Cancella tutto</button>
       </div>
+      <div id="apkBanner2"></div>
       <div id="arcDet"></div>
       <div id="arcList"></div>
       <div class="card" style="margin-top:14px"><h3>🧭 Navigatore TomTom</h3>
@@ -918,6 +920,23 @@ $('#demo').onclick=()=>{
 };
 
 /* ================= versione e aggiornamenti ================= */
+/* Aggiornamento dell'APK direttamente dal telefono: apre il download nel browser e l'installatore di Android.
+   Funziona anche con le versioni dell'APK più vecchie, perché usa solo l'apertura di un link. */
+const DIST='https://raw.githubusercontent.com/raccoltaalle-boop/tracce-ab/dist/';
+let apkLatest=null;
+async function checkApk(){
+  if(!IS_ANDROID)return;
+  try{const r=await fetch(DIST+'version.json?t='+Date.now(),{cache:'no-store'});apkLatest=await r.json()}catch(e){return}
+  renderApkBanner();
+}
+function renderApkBanner(){
+  let mine=0;try{mine=JSON.parse(Android.appInfo()).apk}catch(e){}
+  const show=apkLatest&&apkLatest.apk>mine&&!API.state().rec;
+  const html=show?`<div class="card warn" style="margin:0 0 10px"><b>📦 Nuova versione dell'app: v${apkLatest.apk}</b> <span class="mut">(hai la v${mine})</span>
+    <p class="mut" style="margin:4px 0 8px">${esc(apkLatest.notes||'')}<br>Tocca <b>Installa</b>: si apre il browser e scarica l'aggiornamento. Poi apri il file scaricato (dalla notifica del download) e conferma <b>Aggiorna</b>. Tracce e dati restano.</p>
+    <button class="btn pri sm" data-apk="1">⬇ Installa aggiornamento</button></div>`:'';
+  ['#apkBanner','#apkBanner2'].forEach(id=>{const el=$(id);if(el){el.innerHTML=html;const b=el.querySelector('[data-apk]');if(b)b.onclick=()=>{toast('Apro il download nel browser…',3000);location.href=DIST+'tracce-ab.apk?v='+apkLatest.apk+'&t='+Date.now()}}});
+}
 function showVersion(){
   if(!IS_ANDROID){$('#verInfo').textContent='Versione browser (anteprima)';$('#updBtn').style.display='none';return}
   try{const v=JSON.parse(Android.appInfo());$('#verInfo').textContent=`Versione ${v.apk}.${v.web}${v.updates?' · aggiornamenti automatici attivi':''}`}catch(e){}
@@ -927,14 +946,14 @@ $('#ttKey').onfocus=()=>{if($('#ttKey').dataset.masked){$('#ttKey').value='';$('
 $('#ttSave').onclick=()=>{const v=$('#ttKey').value.trim();if($('#ttKey').dataset.masked)return toast('Chiave già salvata');API.kvSet('ttkey',v);ttShow();preview=null;toast(v?'Chiave TomTom salvata':'Chiave rimossa')};
 $('#ttTest').onclick=async()=>{const a=PLACES[0],b=PLACES[1];const o=a?[a.lat,a.lon]:[44.0594,12.5683],d=b?[b.lat,b.lon]:[44.0678,12.5695];
   $('#ttState').textContent='Provo…';try{const r=await ttRoute(o,d,ui.veh);$('#ttState').innerHTML=`<span class="gain">Funziona ✓</span> ${a&&b?esc(a.name)+'→'+esc(b.name)+': ':''}${fmtDur(r.eta)} (${r.mode})`}catch(e){$('#ttState').innerHTML=`<span class="loss">Errore:</span> ${esc(String(e.message||e)).slice(0,120)}`}};
-$('#updBtn').onclick=()=>{toast('Controllo aggiornamenti…');Android.checkUpdate()};
+$('#updBtn').onclick=()=>{toast('Controllo aggiornamenti…');Android.checkUpdate();checkApk()};
 
 /* ================= avvio ================= */
 (function init(){
   reloadTracks();setRecVeh(ui.veh||'scooter');fillSelects();
   $('#rad').value=ui.rad||'120';$('#sort').value=ui.sort||'recent';
   $$('#vehF button').forEach(b=>b.classList.toggle('on',b.dataset.v===(ui.vf||'all')));
-  drawPlaces();poll();showVersion();ttShow();renderDest();
+  drawPlaces();poll();showVersion();ttShow();renderDest();checkApk();
   const lt=TRACKS.find(t=>!t.demo);
   if(lt&&!noteOf(lt)&&ui.prompted!==lt.start&&Date.now()-lt.end<3*3600e3&&!API.state().rec){ui.prompted=lt.start;saveUi();setTimeout(()=>openNote(lt,API.state().lastAutoStop===lt.id?'🏁 Arrivato: traccia salvata da sola — vuoi aggiungere una nota?':'Traccia salvata ✓ — vuoi aggiungere una nota?'),700)}
   if(!PLACES.length)setTimeout(()=>toast('Inizia aggiungendo i tuoi luoghi nella scheda 📍 Luoghi',4000),800);

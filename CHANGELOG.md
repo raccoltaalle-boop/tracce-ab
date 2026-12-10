@@ -26,6 +26,10 @@ Ogni versione è legata a un **commit** (indicato sotto ogni voce) da cui si pu�
 
 ---
 
+## [6.16] — 2026-12-10
+*APK 6 · richiede APK ≥ 3 · interfaccia*
+- **Aggiunto:** il riquadro "📦 Nuova versione dell'app" in Registra e Archivio, quando esiste un APK più nuovo di quello installato. "Installa aggiornamento" apre il download nel browser del telefono, e si installa con l'installatore di Android. Funziona anche con gli APK vecchi (dalla v3), senza passare dal PC.
+
 ## [6.15] — 2026-12-10
 *APK 6 · richiede APK ≥ 3 · **nuovo APK***
 - **Corretto/robustezza:** se l'aggiornamento automatico dell'APK non va a buon fine, ora compare una finestra con il motivo (bloccato da Play Protect, firma diversa, spazio, download non riuscito…) invece di un messaggio che scompare.
