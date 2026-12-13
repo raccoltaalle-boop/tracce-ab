@@ -26,6 +26,10 @@ Ogni versione è legata a un **commit** (indicato sotto ogni voce) da cui si pu�
 
 ---
 
+## [6.17] — 2026-12-13
+*APK 6 · richiede APK ≥ 3 · interfaccia*
+- **Aggiunto:** in Confronta, toccando il numero di una colonna (o una sua cella) la tratta si mostra o si nasconde su mappa e grafici. Le colonne nascoste diventano sbiadite (🙈); ci sono i pulsanti "Tutte" e "Nessuna". La mappa non si sposta a ogni tocco.
+
 ## [6.16] — 2026-12-10
 *APK 6 · richiede APK ≥ 3 · interfaccia*
 - **Aggiunto:** il riquadro "📦 Nuova versione dell'app" in Registra e Archivio, quando esiste un APK più nuovo di quello installato. "Installa aggiornamento" apre il download nel browser del telefono, e si installa con l'installatore di Android. Funziona anche con gli APK vecchi (dalla v3), senza passare dal PC.

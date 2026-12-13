@@ -48,6 +48,10 @@ table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:
 th,td{padding:5px 4px;text-align:center;border-bottom:1px solid var(--line)}
 th:first-child,td:first-child{text-align:left;color:var(--mut);font-weight:500}
 td.best{color:var(--ok);font-weight:700}
+#cmpOut th[data-col]{cursor:pointer;user-select:none;border-radius:8px}
+#cmpOut th[data-col].on{background:#ffffff14}
+#cmpOut .off{opacity:.3}
+#cmpOut th.off .dot{background:transparent!important;border:2px solid var(--mut)}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:middle;margin-right:4px;flex:0 0 10px}
 .item{display:flex;align-items:center;gap:9px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:13.5px}
 .item .grow{flex:1;min-width:0}.item.hl{background:#ffb40014}
@@ -800,20 +804,27 @@ function segStats(s){
     let j=i,tt=0,dd2=0;while(j>s.i0&&tt<20&&!p[j][5]){tt+=(et(p[j])-et(p[j-1]))/1000;dd2+=dP(p[j-1],p[j]);j--}if(tt>=20)vmax=Math.max(vmax,dd2/tt*3.6)}
   return{vmax:Math.round(vmax),stop};
 }
-function renderCmp(){
+// tratte nascoste sulla mappa e nei grafici del confronto (si attivano/disattivano toccando la colonna)
+const CMP_HIDE=new Set();
+function renderCmp(keepView){
   const out=$('#cmpOut');L_cmp.clearLayers();
   const segs=resolveSel();updCmpBtn();
   if(segs.length<2){out.innerHTML=`<div class="card"><b>Seleziona almeno 2 tratte</b><p class="mut" style="margin:4px 0 0">In “Tratte” spunta ☑ le tratte A→B da confrontare, oppure in “Archivio” spunta tracce intere.</p></div>${segs.length?'<button class="btn sm" id="cmpClr" style="margin-top:10px">Svuota selezione</button>':''}`;
     if($('#cmpClr'))$('#cmpClr').onclick=()=>{SEL.clear();renderCmp()};return}
   segs.forEach((s,i)=>{s.col=PAL[i%PAL.length];s.st=segStats(s)});
   const best=Math.min(...segs.map(s=>s.dur));
+  [...CMP_HIDE].forEach(k=>{if(!segs.some(s=>s.key===k))CMP_HIDE.delete(k)});
+  const vis=segs.filter(s=>!CMP_HIDE.has(s.key));
   const bounds=L.latLngBounds([]);
-  [...segs].reverse().forEach((s,ri)=>{const pl=s.track.points.slice(s.i0,s.i1+1).map(ll);L.polyline(pl,{color:'#000',weight:8,opacity:.35}).addTo(L_cmp);L.polyline(pl,{color:s.col,weight:5}).addTo(L_cmp);pl.forEach(q=>bounds.extend(q));
+  [...vis].reverse().forEach((s,ri)=>{const pl=s.track.points.slice(s.i0,s.i1+1).map(ll);L.polyline(pl,{color:'#000',weight:8,opacity:.35}).addTo(L_cmp);L.polyline(pl,{color:s.col,weight:5}).addTo(L_cmp);pl.forEach(q=>bounds.extend(q));
     drawDirection(L_cmp,s.track.points,s.i0,s.i1,{col:s.col,ends:true,pl:'P',al:'A'})});
-  map.fitBounds(bounds,{padding:[30,30]});
-  const col=(f,cls)=>segs.map(s=>`<td${cls?` class="${cls(s)}"`:''}>${f(s)}</td>`).join('');
-  let h=`<div class="card"><table>
-   <tr><th></th>${segs.map((s,i)=>`<th><span class="dot" style="background:${s.col}"></span>${i+1}</th>`).join('')}</tr>
+  if(!keepView&&bounds.isValid())map.fitBounds(bounds,{padding:[30,30]});
+  const off=s=>CMP_HIDE.has(s.key)?'off':'';
+  const col=(f,cls)=>segs.map(s=>`<td data-col="${s.key}" class="${[cls?cls(s):'',off(s)].join(' ').trim()}">${f(s)}</td>`).join('');
+  let h=`<div class="row" style="justify-content:space-between;margin-bottom:6px"><span class="mut">Tocca una colonna per mostrarla o nasconderla sulla mappa · ${vis.length} di ${segs.length} visibili</span>
+    <span class="row" style="gap:6px"><button class="btn sm" id="cmpAll">Tutte</button><button class="btn sm" id="cmpNone">Nessuna</button></span></div>
+  <div class="card" style="margin-top:0"><table>
+   <tr><th></th>${segs.map((s,i)=>`<th data-col="${s.key}" class="${off(s)||'on'}" title="Mostra/nascondi"><span class="dot" style="background:${s.col}"></span>${i+1} ${CMP_HIDE.has(s.key)?'🙈':'👁'}</th>`).join('')}</tr>
    <tr><td>Mezzo</td>${col(s=>vi(s.track.vehicle))}</tr>
    <tr><td>Giorno</td>${col(s=>dd(s.t0))}</tr>
    <tr><td>Partenza</td>${col(s=>hh(s.t0))}</tr>
@@ -827,10 +838,15 @@ function renderCmp(){
    <tr><td>Navigatore</td>${col(s=>{const r=predResult(s.track);return r&&r.reached?diffBadge(r):'<span class="mut">–</span>'})}</tr>
    <tr><td>Note</td>${col(s=>{const n=noteOf(s.track);return n?(n.tags.map(tagIcon).join('')||'')+(n.text?` <span class="mut">${esc(n.text.length>24?n.text.slice(0,24)+'…':n.text)}</span>`:''):'<span class="mut">–</span>'})}</tr>
   </table><p class="mut" style="margin:6px 0 0">“Fermo” = tempo sotto i 3 km/h (semafori, code). Vel. max calcolata su almeno 20 s.</p></div>`;
-  h+=`<div class="card"><h3>Andamento: tempo trascorso per km percorso</h3>${chart(segs)}<p class="mut" style="margin:4px 0 0">Più la linea è bassa, più si è in vantaggio. I tratti piatti verso l'alto sono le soste.</p></div>`;
-  h+=`<div class="card"><h3>Velocità ogni 100 m</h3>${speedChart(segs)}<p class="mut" style="margin:4px 0 0">Dove una linea scende c'è stato un rallentamento (semaforo, coda, salita).</p></div>`;
+  h+=`<div class="card"><h3>Andamento: tempo trascorso per km percorso</h3>${vis.length?chart(vis):'<p class="mut">Nessuna tratta visibile.</p>'}<p class="mut" style="margin:4px 0 0">Più la linea è bassa, più si è in vantaggio. I tratti piatti verso l'alto sono le soste.</p></div>`;
+  h+=`<div class="card"><h3>Velocità ogni 100 m</h3>${vis.length?speedChart(vis):'<p class="mut">Nessuna tratta visibile.</p>'}<p class="mut" style="margin:4px 0 0">Dove una linea scende c'è stato un rallentamento (semaforo, coda, salita).</p></div>`;
   h+=`<div class="card">${segs.map((s,i)=>`<div class="item"><span class="dot" style="background:${s.col}"></span><div class="grow">${i+1}. ${dd(s.t0)} ${hh(s.t0)} ${vi(s.track.vehicle)}${noteBadge(s.track)}</div><button data-nt="${s.track.id}">✎</button><button data-rm="${s.key}">Togli</button></div>`).join('')}<button class="btn sm" id="cmpClr" style="margin-top:8px">Svuota selezione</button></div>`;
   out.innerHTML=h;
+  const sc=$('#p-cmp').scrollTop;
+  const redraw=()=>{renderCmp(true);$('#p-cmp').scrollTop=sc};
+  $$('#cmpOut [data-col]').forEach(c=>c.onclick=()=>{const k=c.dataset.col;CMP_HIDE.has(k)?CMP_HIDE.delete(k):CMP_HIDE.add(k);redraw()});
+  $('#cmpAll').onclick=()=>{CMP_HIDE.clear();redraw()};
+  $('#cmpNone').onclick=()=>{segs.forEach(s=>CMP_HIDE.add(s.key));redraw()};
   $$('#cmpOut [data-rm]').forEach(b=>b.onclick=()=>{SEL.delete(b.dataset.rm);renderCmp()});
   $$('#cmpOut [data-nt]').forEach(b=>b.onclick=()=>{const t=TRACKS.find(x=>String(x.id)===b.dataset.nt);if(t)openNote(t)});
   $('#cmpClr').onclick=()=>{SEL.clear();renderCmp()};
