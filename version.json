@@ -1,0 +1,13 @@
+{
+ "web": 17,
+ "minApk": 3,
+ "apk": 6,
+ "apkSha256": "5b23bda69cd7d8da599c9293a43a0cb0342ab1abe05649484cf6470a4fba79dc",
+ "files": {
+  "index.html": "8b75acf1a3e52a73558dc68f5085ee66f509cfba26194b1e3e368f08deab0dbc",
+  "leaflet.css": "a7837102824184820dfa198d1ebcd109ff6d0ff9a2672a074b9a1b4d147d04c6",
+  "leaflet.js": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a"
+ },
+ "notes": "Confronta: tocca una colonna per mostrare o nascondere quella tratta sulla mappa.",
+ "commit": "63b93f0"
+}
